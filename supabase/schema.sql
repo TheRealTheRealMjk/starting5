@@ -182,8 +182,12 @@ grant execute on function public.matches_to_sync to service_role;
 -- Diritto alla cancellazione (GDPR art. 17): l'utente elimina il proprio account; profilo e formazioni vanno via in cascata.
 create function public.delete_account() returns void
 language plpgsql security definer set search_path = '' as $$
+declare u text;
 begin
   if auth.uid() is null then raise exception 'Accesso richiesto'; end if;
+  -- the fanta news name the winner: they go too (the sync rewrites them for the new winner while the day is recent)
+  select username into u from public.profiles where id = auth.uid();
+  delete from public.news where key ~ '^(fanta|fix):' and strpos(body, u) > 0;
   delete from auth.users where id = auth.uid();
 end $$;
 revoke execute on function public.delete_account from public, anon, authenticated;

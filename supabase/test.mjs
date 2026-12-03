@@ -110,7 +110,11 @@ assert.equal((await pg.query('select count(*)::int n from league_members')).rows
 
 // delete_account: anonymous refused; the user's profile and lineups disappear, others untouched
 await rejects(as('', 'select delete_account()'), /Accesso/);
+await pg.exec(`insert into news (day, key, body) values (1, 'fanta:1', 'Fanta: bob vince'), (1, 'fix:1:1', 'anna vince (prima bob)'), (1, 'match:10', 'bob')`);
 await as(B, 'select delete_account()');
+// the fanta news naming bob go with him; other news stay
+assert.deepEqual((await pg.query('select key from news order by key')).rows, [{ key: 'match:10' }]);
+await pg.exec('delete from news');
 assert.deepEqual((await as(A, 'select username from profiles order by 1')).map(r => r.username), ['anna', 'cleo', 'dino']);
 assert.equal((await pg.query(`select count(*)::int n from lineups where user_id = '${B}'`)).rows[0].n, 0);
 assert.ok((await pg.query(`select count(*)::int n from lineups where user_id = '${A}'`)).rows[0].n > 0);

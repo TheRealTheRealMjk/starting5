@@ -196,7 +196,8 @@ async function syncNews() {
     }
     // what the last fanta/correction news said (fanta news written before facts existed: nothing to compare)
     const said = news.filter(n => n.day === day && /^(fanta|fix):/.test(n.key)).at(-1)?.facts;
-    if (!said || !w.facts.punti || (said.vincitore === w.facts.vincitore && said.punti === w.facts.punti)) continue;
+    // only the points: the winner's name also changes with a rename or a deleted account, which is no LBA correction
+    if (!said || !w.facts.punti || said.punti === w.facts.punti) continue;
     const fixes = news.filter(n => n.day === day && n.key.startsWith('fix:')).length;
     rows.push({ day, key: `fix:${day}:${fixes + 1}`, facts: w.facts, body: `Aggiornamento ${day}ª giornata: la Lega ha corretto i dati. ` +
       (said.vincitore === w.facts.vincitore
