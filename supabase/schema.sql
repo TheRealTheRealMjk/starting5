@@ -156,14 +156,26 @@ language sql stable security definer set search_path = '' as $$
     and (select min(starts_at) from public.matches where day = p_day) <= now()
   order by 3 desc nulls last, 1
 $$;
+-- Uno username come parola intera dentro un testo (regex): «ale» non deve trovare «finale». '.' è l'unico carattere ammesso da escapare.
+create function public.name_re(p_name text) returns text
+language sql immutable set search_path = '' as $$
+  select '(?<![[:alnum:]_])' || replace(p_name, '.', '\.') || '(?![[:alnum:]_])'
+$$;
+
 create function public.rename_user(p_username text) returns void
 language plpgsql security definer set search_path = '' as $$
+declare re text; nu text := btrim(p_username);
 begin
   if auth.uid() is null then raise exception 'Accesso richiesto'; end if;
-  if coalesce(btrim(p_username), '') !~ '^[A-Za-z0-9_.-]{3,20}$' then
+  if coalesce(nu, '') !~ '^[A-Za-z0-9_.-]{3,20}$' then
     raise exception 'Nome squadra: 3-20 caratteri tra lettere, numeri, _ . -';
   end if;
-  update public.profiles set username = btrim(p_username) where id = auth.uid();
+  select public.name_re(username) into re from public.profiles where id = auth.uid();
+  update public.profiles set username = nu where id = auth.uid();
+  -- the fanta news name the winner: they follow the new name (facts too, as the sync compares and quotes them)
+  update public.news set body = regexp_replace(body, re, nu, 'g'),
+    facts = case when facts ? 'vincitore' then jsonb_set(facts, '{vincitore}', to_jsonb(regexp_replace(facts ->> 'vincitore', re, nu, 'g'))) else facts end
+  where key ~ '^(fanta|fix):' and body ~ re;
 exception when unique_violation then raise exception 'Nome già usato da un altro giocatore';
 end $$;
 
@@ -176,7 +188,7 @@ language sql stable set search_path = '' as $$
       or starts_at > now() - interval '7 days' and not exists (select 1 from public.ratings r where r.match_id = m.id))
 $$;
 
-revoke execute on function public.save_lineup, public.my_lineup, public.my_history, public.rename_user, public.matches_to_sync from public, anon, authenticated;
+revoke execute on function public.save_lineup, public.my_lineup, public.my_history, public.rename_user, public.matches_to_sync, public.name_re from public, anon, authenticated;
 grant execute on function public.save_lineup, public.my_lineup, public.my_history, public.rename_user to authenticated;
 grant execute on function public.matches_to_sync to service_role;
 
@@ -188,7 +200,7 @@ begin
   if auth.uid() is null then raise exception 'Accesso richiesto'; end if;
   -- the fanta news name the winner: they go too (the sync rewrites them for the new winner while the day is recent)
   select username into u from public.profiles where id = auth.uid();
-  delete from public.news where key ~ '^(fanta|fix):' and strpos(body, u) > 0;
+  delete from public.news where key ~ '^(fanta|fix):' and body ~ public.name_re(u);
   delete from auth.users where id = auth.uid();
 end $$;
 revoke execute on function public.delete_account from public, anon, authenticated;

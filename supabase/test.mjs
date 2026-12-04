@@ -114,10 +114,11 @@ assert.equal((await pg.query('select count(*)::int n from league_members')).rows
 
 // delete_account: anonymous refused; the user's profile and lineups disappear, others untouched
 await rejects(as('', 'select delete_account()'), /Accesso/);
-await pg.exec(`insert into news (day, key, body) values (1, 'fanta:1', 'Fanta: bob vince'), (1, 'fix:1:1', 'anna vince (prima bob)'), (1, 'match:10', 'bob')`);
+await pg.exec(`insert into news (day, key, body) values (1, 'fanta:1', 'Fanta: bob vince'), (1, 'fix:1:1', 'anna vince (prima bob)'),
+  (1, 'match:10', 'bob'), (2, 'fanta:2', 'anna vince, bobby insegue')`);
 await as(B, 'select delete_account()');
-// the fanta news naming bob go with him; other news stay
-assert.deepEqual((await pg.query('select key from news order by key')).rows, [{ key: 'match:10' }]);
+// the fanta news naming bob go with him; other news stay, and so does «bobby» (whole words only)
+assert.deepEqual((await pg.query('select key from news order by key')).rows, [{ key: 'fanta:2' }, { key: 'match:10' }]);
 await pg.exec('delete from news');
 assert.deepEqual((await as(A, 'select username from profiles order by 1')).map(r => r.username), ['anna', 'cleo', 'dino']);
 assert.equal((await pg.query(`select count(*)::int n from lineups where user_id = '${B}'`)).rows[0].n, 0);
@@ -128,8 +129,15 @@ assert.deepEqual(await as(A, 'select day, from_day, count(*)::int n, sum(points)
 await rejects(as(A, `select rename_user('x')`), /3-20/);
 await rejects(as(A, `select rename_user('CLEO')`), /già usato/);
 await rejects(as('', `select rename_user('nessuno')`), /Accesso/);
+await pg.exec(`insert into news (day, key, body, facts) values (1, 'fanta:1', 'Fanta: anna vince. Annabella e annabella no.', '{"vincitore": "anna", "punti": 5}'),
+  (1, 'match:10', 'anna', null)`);
 await as(A, `select rename_user(' anna2 ')`);
 assert.deepEqual((await as(A, 'select username from profiles order by 1')).map(r => r.username), ['anna2', 'cleo', 'dino']);
+// the fanta news follow the new name (whole words only); other news are untouched
+assert.deepEqual((await pg.query('select key, body, facts from news order by key')).rows, [
+  { key: 'fanta:1', body: 'Fanta: anna2 vince. Annabella e annabella no.', facts: { vincitore: 'anna2', punti: 5 } },
+  { key: 'match:10', body: 'anna', facts: null }]);
+await pg.exec('delete from news');
 await pg.exec(`update matches set home_score = 80, away_score = 70 where id = 10;
   update matches set home_score = 60, away_score = 75 where id in (11, 12, 13);
   update matches set home_score = 0, away_score = 0 where id = 20`); // 20 not played yet: ignored

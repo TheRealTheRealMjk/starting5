@@ -532,15 +532,18 @@ async function loadStats() {
     if (r.matches.day === prevDay) s.val = (s.val ?? 0) + r.val; else { s.g++; s.sum += r.val; }
   }
   // before = average up to the previous day, rounded as player_stats
-  const played = [...st].filter(([, s]) => s.val !== undefined)
-    .map(([id, s]) => ({ ...byId.get(id), val: s.val, before: s.g ? Math.round(s.sum / s.g * 10) / 10 : null }));
+  const played = [...st].filter(([, s]) => s.val !== undefined).map(([id, s]) => {
+    const before = s.g ? Math.round(s.sum / s.g * 10) / 10 : null;
+    return { ...byId.get(id), val: s.val, before, pct: before > 0 ? (s.val - before) / before * 100 : null }; // % over the own average
+  });
+  const pctText = p => { const n = Math.round(p.pct); return `${n > 0 ? '+' : ''}${n}%`; };
   const item = (p, detail, val) => `<li><span class="nm">${esc(p.name)} <small>${esc(p.team)}${detail ? ` · ${detail}` : ''}</small></span><b>${val}</b></li>`;
   const list = (sel, rows, f) => $(sel).innerHTML = rows.length ? rows.map(f).join('') : '<li class="empty">Ancora nessun dato</li>';
   const top = (arr, k) => [...arr].sort((a, b) => k(b) - k(a)).slice(0, 5);
 
   // % over the own average, only from an average of 5: below it a few points make huge percentages
-  const vsAvg = played.filter(p => p.before >= 5).map(p => ({ ...p, pct: (p.val - p.before) / p.before * 100 }));
-  const pctItem = p => item(p, `${p.val} vs media ${p.before.toFixed(1)}`, `${p.pct > 0 ? '+' : ''}${Math.round(p.pct)}%`);
+  const vsAvg = played.filter(p => p.before >= 5);
+  const pctItem = p => item(p, `${p.val} vs media ${p.before.toFixed(1)}`, pctText(p));
   list('#st-surprise', top(vsAvg, p => p.pct), pctItem);
   list('#st-flop', top(vsAvg, p => -p.pct), pctItem);
   for (const [slot, name] of [['L', 'big'], ['P', 'small']]) {
@@ -548,8 +551,7 @@ async function loadStats() {
     list(`#st-${name}-day`, top(played.filter(p => slotOf(p) === slot), p => p.val), p => item(p, '', p.val));
   }
   const best = bestFive(played);
-  const pct = p => `${p.val >= p.before ? '+' : ''}${Math.round((p.val - p.before) / p.before * 100)}%`;
-  const change = p => p.before === null ? ' · prima partita' : p.before > 0 ? ` · ${pct(p)} sulla media` : ''; // the cost shown is the average itself
+  const change = p => p.before === null ? ' · prima partita' : p.pct !== null ? ` · ${pctText(p)} sulla media` : ''; // the cost shown is the average itself
   list('#st-best', best, p => item(p, `${slotOf(p) === 'P' ? 'piccolo' : 'lungo'} · costava ${dan(costBefore(p))}${change(p)}`, p.val));
   $('#best-sum').textContent = best.length ? `${best.reduce((s, p) => s + p.val, 0)} punti · ${dan(best.reduce((s, p) => s + costBefore(p), 0))} spesi` : '';
   $('#stats-msg').textContent = `Dati della ${prevDay}ª giornata.`;
