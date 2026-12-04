@@ -167,12 +167,13 @@ begin
 exception when unique_violation then raise exception 'Nome già usato da un altro giocatore';
 end $$;
 
--- Partite da (ri)scaricare: iniziate nelle ultime 48h, o iniziate e ancora senza valutazioni.
+-- Partite da (ri)scaricare: iniziate nelle ultime 48h, o iniziate negli ultimi 7 giorni e ancora senza valutazioni
+-- (oltre si smette: una partita a tavolino o senza tabellino non deve far fallire ogni import).
 create function public.matches_to_sync() returns setof int
 language sql stable set search_path = '' as $$
   select id from public.matches m where starts_at <= now()
     and (starts_at > now() - interval '48 hours'
-      or not exists (select 1 from public.ratings r where r.match_id = m.id))
+      or starts_at > now() - interval '7 days' and not exists (select 1 from public.ratings r where r.match_id = m.id))
 $$;
 
 revoke execute on function public.save_lineup, public.my_lineup, public.my_history, public.rename_user, public.matches_to_sync from public, anon, authenticated;

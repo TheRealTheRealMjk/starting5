@@ -62,6 +62,10 @@ assert.deepEqual(await as(A, 'select * from standings(2)'), [{ username: 'anna',
 assert.equal((await as(A, 'select from_day from my_lineup(2) limit 1'))[0].from_day, 2);
 assert.deepEqual(await as(A, 'select * from standings()'), [{ username: 'anna', points: 97 }, { username: 'bob', points: 13 }]);
 assert.deepEqual((await as(A, 'select matches_to_sync() id order by 1')).map(r => r.id), [11]); // 10 is >48h old and has ratings
+// no ratings yet: retried for 7 days (98), then given up (99)
+await pg.exec(`insert into matches values (98,1,now()-interval '3 days',1,2,2),(99,1,now()-interval '8 days',1,2,2)`);
+assert.deepEqual((await as(A, 'select matches_to_sync() id order by 1')).map(r => r.id), [11, 98]);
+await pg.exec('delete from matches where id in (98, 99)');
 assert.deepEqual((await as(A, 'select day from days order by day')).map(r => r.day), [1, 2, 3]);
 // stats: player 4 sat on the bench (0 min) so has no games; match 20 is in the future so day 1 is the last finished day
 assert.deepEqual(await as(A, 'select player_id, games, avg_val::float from player_stats where player_id in (1, 4) order by 1'),
