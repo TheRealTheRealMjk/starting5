@@ -330,7 +330,8 @@ returns table (username text, points bigint)
 language sql stable security definer set search_path = '' as $$
   with src as ( -- for every user and day, the lineup in force: the last one saved for that day or an earlier one
     select u.user_id, d.day, (select max(x.day) from public.lineups x where x.user_id = u.user_id and x.day <= d.day) src
-    from (select distinct user_id from public.lineups) u
+    from (select distinct user_id from public.lineups -- in a league, only its members: no need to score everyone
+          where p_league is null or user_id in (select user_id from public.league_members where league_id = p_league)) u
     cross join (select distinct day from public.matches where p_day is null or day = p_day) d),
   pts as (
     select s.user_id, coalesce(sum(r.val), 0)::bigint points

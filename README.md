@@ -40,6 +40,11 @@ node supabase/test.mjs
 ```
 Esegue `schema.sql` su un Postgres in memoria e verifica blocco giornata, validazione formazione e classifiche.
 
+```bash
+node supabase/functions/sync/test.mjs
+```
+Verifica le news della Edge Function (tabellini parziali, vincitore, rettifiche) con un database finto. Serve Node 23.6 o più recente.
+
 ## Limiti del piano free
 - Supabase mette in pausa il progetto dopo 7 giorni senza attività: va riattivato dalla dashboard.
 - Le mail di conferma del servizio integrato sono limitate a poche all'ora: con molte registrazioni

@@ -141,7 +141,7 @@ async function fanta(day: number, since: string, { table, ties, facts }: Awaited
 
 // One news per finished game, then a day recap and the fanta result when the whole day is over;
 // a correction news if LBA fixes its data later and the fanta winner or score changes.
-async function syncNews() {
+export async function syncNews() { // exported for functions/sync/test.mjs
   const days = await recentDays();
   if (!days.length) return 0;
   const ms = check(await db.from('matches').select('id, day, starts_at, home_id, away_id, status, home_score, away_score').in('day', days)) as any[];
