@@ -51,6 +51,8 @@ assert.equal((await as(A, 'select * from my_lineup(1)')).find(p => p.id === 1).p
 // others' lineups: anyone sees them once the day has started (day 1), nobody before (day 2, saved above)
 assert.deepEqual((await as('', `select name, points::int from day_lineup(1, 'anna')`)).map(r => [r.name, r.points]),
   [['P1', 20], ['P4', 0], ['P3', -2], ['P2', null], ['P5', null]]);
+// price on day 1 = average of the days before it: none, so 0 for everyone
+assert.deepEqual((await as('', `select distinct cost::float from day_lineup(1, 'anna')`)).map(r => r.cost), [0]);
 assert.deepEqual(await as(B, `select * from day_lineup(2, 'anna')`), []);
 await as(A, 'select save_lineup(2, array[3,4,5,6,8])');
 await as(A, 'select save_lineup(2, array[2,3,4,5,7])'); // replace, not append

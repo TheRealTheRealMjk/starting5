@@ -75,7 +75,7 @@ $('#day-table').addEventListener('toggle', async e => {
   if (!e.target.open || !ul || ul.childElementCount) return;
   try {
     const rows = await q(sb.rpc('day_lineup', { p_day: Number($('#standings-day').value), p_username: e.target.dataset.user }));
-    ul.innerHTML = rows.length ? rows.map(r => `<li><span>${esc(r.name)}<small>${esc(r.team ?? '')}</small></span><b>${r.points ?? '–'}</b></li>`).join('')
+    ul.innerHTML = rows.length ? rows.map(r => `<li><span>${esc(r.name)}<small>${esc(r.team ?? '')}${r.cost != null ? ` · ${dan(Math.round(r.cost * 10))}` : ''}</small></span><b>${r.points ?? '–'}</b></li>`).join('')
       : '<li class="empty">Nessuna formazione</li>';
   } catch (err) { ul.innerHTML = `<li class="empty">${esc(err.message)}</li>`; }
 }, true);

@@ -142,11 +142,14 @@ $$;
 -- Il nome della squadra (username) si cambia dal profilo, con le stesse regole della registrazione.
 -- Quintetto di un altro giocatore in una giornata: visibile a tutti solo da quando la giornata è iniziata.
 create function public.day_lineup(p_day int, p_username text)
-returns table (name text, team text, points bigint)
+returns table (name text, team text, points bigint, cost numeric)
 language sql stable security definer set search_path = '' as $$
   select p.name, t.name,
     (select sum(r.val) from public.ratings r join public.matches m on m.id = r.match_id
-      where m.day = p_day and r.player_id = p.id)
+      where m.day = p_day and r.player_id = p.id),
+    -- prezzo nella giornata = media fino alla precedente, come il budget di save_lineup (negativa o senza partite = 0)
+    (select greatest(coalesce(round(avg(r.val) filter (where r.min > 0), 1), 0), 0)
+      from public.ratings r join public.matches m on m.id = r.match_id where m.day < p_day and r.player_id = p.id)
   from public.profiles u
   join public.lineups l on l.user_id = u.id
     and l.day = (select max(x.day) from public.lineups x where x.user_id = u.id and x.day <= p_day)
