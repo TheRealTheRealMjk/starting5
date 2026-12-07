@@ -62,15 +62,24 @@ async function syncRosters(teamIds: number[]) {
   return players.length;
 }
 
+// Box score items that make up val_lega (pun + rimbalzi + ass + palle_r + stoppate_dat + falli_sf − tiri sbagliati − palle_p − stoppate_sub − falli_c).
+const STATS = ['pun', 't2_r', 't2_t', 't3_r', 't3_t', 'tl_r', 'tl_t', 'rimbalzi_o', 'rimbalzi_d', 'ass',
+  'palle_r', 'palle_p', 'stoppate_dat', 'stoppate_sub', 'falli_c', 'falli_sf'];
+
 async function syncScores() {
   const ids = (check(await db.rpc('matches_to_sync')) as any[]).map(x => typeof x === 'object' ? Object.values(x)[0] : x);
+  // shortcut: backfill of games imported before the box score was saved, 15 per run; drop it once no rating has stats null
+  const old = check(await db.from('ratings').select('match_id').is('stats', null).limit(1000)) as any[];
+  ids.push(...[...new Set(old.map(r => r.match_id))].filter(id => !ids.includes(id)).slice(0, 15));
   const failed: string[] = [];
   for (const id of ids) {
     try { // one broken match (e.g. a permanent 404) must not stop the others
       const { scores } = await get(`/championships/get-championships-matches-scores-by-id?id=${id}`);
-      const rows = [...(scores?.ht?.rows ?? []), ...(scores?.vt?.rows ?? [])].filter((r: any) => r.player_id);
+      const side = (t: any, home: boolean) => (t?.rows ?? []).filter((r: any) => r.player_id).map((r: any) => ({ r, home }));
+      const rows = [...side(scores?.ht, true), ...side(scores?.vt, false)];
       if (rows.length) check(await db.from('ratings').upsert(
-        rows.map((r: any) => ({ match_id: id, player_id: r.player_id, val: Number(r.val_lega) || 0, min: Math.ceil((Number(r.sec) || 0) / 60) }))));
+        rows.map(({ r, home }: any) => ({ match_id: id, player_id: r.player_id, val: Number(r.val_lega) || 0, min: Math.ceil((Number(r.sec) || 0) / 60),
+          stats: { home, ...Object.fromEntries(STATS.map(k => [k, Number(r[k]) || 0])) } }))));
     } catch (e) { failed.push(`${id}: ${e}`); }
   }
   if (failed.length) throw new Error(`Partite non importate: ${failed.join('; ')}`); // still a 500 in the logs

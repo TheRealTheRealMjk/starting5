@@ -579,3 +579,64 @@ function bestFive(cands) {
   }
   return best.sort((a, b) => (slotOf(a) === 'P' ? 0 : 1) - (slotOf(b) === 'P' ? 0 : 1) || b.val - a.val);
 }
+
+// ---------- stats: player search and player card (season chart + box score of every game) ----------
+$('#st-search').oninput = e => {
+  const s = e.target.value.trim().toLowerCase();
+  const found = s.length < 2 ? [] : players.filter(p => `${p.name} ${p.team}`.toLowerCase().includes(s)).slice(0, 8);
+  $('#st-found').innerHTML = found.map(p => `<li><button class="pick" data-id="${p.id}"><span>${esc(p.name)}<small>${esc(p.team)} · ${esc(p.role ?? '')}</small></span>
+    <b title="Valutazione media">${p.avg_val ?? '–'}</b></button></li>`).join('') || (s.length >= 2 ? '<li class="empty">Nessun giocatore trovato</li>' : '');
+};
+$('#st-found').onclick = e => { const id = e.target.closest('[data-id]')?.dataset.id; if (id) openPlayer(Number(id)); };
+$('#pc-close').onclick = () => $('#player-card').close();
+$('#player-card').onclick = e => { if (e.target === e.currentTarget) e.currentTarget.close(); }; // click on the backdrop
+
+async function openPlayer(id) {
+  const p = players.find(x => x.id === id), rowsEl = $('#pc-rows');
+  $('#pc-name').textContent = p.name;
+  $('#pc-meta').textContent = `${p.team} · ${p.role ?? ''} · media ${p.avg_val ?? '–'} in ${p.games ?? 0} partite`;
+  $('#pc-chart').innerHTML = '';
+  rowsEl.innerHTML = '<tr><td colspan="16" class="empty">Caricamento…</td></tr>';
+  $('#player-card').showModal();
+  try {
+    const games = (await q(sb.from('ratings').select('val, min, stats, matches!inner(day, home_id, away_id, home_score, away_score, status)').eq('player_id', id)))
+      .sort((a, b) => a.matches.day - b.matches.day);
+    let n = 0, sum = 0; // running average over the games actually played, as player_stats
+    const played = games.filter(g => g.min > 0).map(g => ({ day: g.matches.day, val: g.val, avg: Math.round((sum += g.val) / ++n * 10) / 10 }));
+    $('#pc-chart').innerHTML = chart(played);
+    rowsEl.innerHTML = games.length ? games.reverse().map(g => boxRow(g, p)).join('') : '<tr><td colspan="16" class="empty">Nessuna partita finora</td></tr>';
+  } catch (err) { rowsEl.innerHTML = `<tr><td colspan="16" class="empty">${esc(err.message)}</td></tr>`; }
+}
+
+function boxRow(g, p) {
+  const m = g.matches, s = g.stats, home = s?.home ?? teamName.get(m.home_id) === p.team; // before the box score was saved: today's team
+  const [mine, theirs] = home ? [m.home_score, m.away_score] : [m.away_score, m.home_score];
+  const res = m.status === 2 && mine != null ? `${mine}-${theirs}<b class="${mine > theirs ? 'w' : 'l'}">${mine > theirs ? 'W' : 'L'}</b>` : 'in corso';
+  const first = `<td><small>${m.day}ª · ${home ? 'vs' : '@'} ${esc(teamName.get(home ? m.away_id : m.home_id) ?? '')}</small><span class="res">${res}</span></td>`;
+  if (!(g.min > 0)) return `<tr class="dnp">${first}<td colspan="14">non è entrato</td><td>${g.val}</td></tr>`;
+  const v = k => s ? s[k] : '–', shot = k => s ? `${s[k + '_r']}/${s[k + '_t']}` : '–';
+  return `<tr>${first}<td>${g.min}</td><td>${v('pun')}</td><td>${shot('t2')}</td><td>${shot('t3')}</td><td>${shot('tl')}</td><td>${v('rimbalzi_o')}</td><td>${v('rimbalzi_d')}</td>
+    <td>${v('ass')}</td><td>${v('palle_r')}</td><td>${v('palle_p')}</td><td>${v('stoppate_dat')}</td><td>${v('stoppate_sub')}</td><td>${v('falli_c')}</td><td>${v('falli_sf')}</td><td>${g.val}</td></tr>`;
+}
+
+// Line chart: rating per day (solid, orange, dots with tooltip) and running average (dashed). One y axis, ticks every 10.
+function chart(games) {
+  if (!games.length) return '<p class="hint">Nessuna partita giocata finora.</p>';
+  const W = 640, H = 230, L = 30, R = 56, T = 10, B = 26;
+  const d0 = games[0].day, d1 = Math.max(games.at(-1).day, d0 + 1), all = games.flatMap(g => [g.val, g.avg]);
+  const lo = Math.min(0, Math.floor(Math.min(...all) / 10) * 10), hi = Math.max(10, Math.ceil(Math.max(...all) / 10) * 10);
+  const x = d => L + (d - d0) / (d1 - d0) * (W - L - R), y = v => T + (hi - v) / (hi - lo) * (H - T - B);
+  const ticks = Array.from({ length: (hi - lo) / 10 + 1 }, (_, i) => lo + i * 10);
+  const path = k => games.map((g, i) => `${i ? 'L' : 'M'}${x(g.day).toFixed(1)},${y(g[k]).toFixed(1)}`).join('');
+  const every = Math.ceil(games.length / 12); // day labels: at most ~12, so they never touch
+  const last = games.at(-1), [ly1, ly2] = [y(last.val), y(last.avg)], gap = Math.abs(ly1 - ly2) < 14 ? (ly1 < ly2 ? -7 : 7) : 0;
+  return `<p class="legend"><span><i></i>Valutazione</span><span><i class="avg"></i>Media</span></p>
+  <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Valutazione per giornata e media: ultima ${last.val}, media ${last.avg}">
+    ${ticks.map(t => `<line class="${t ? 'grid' : 'zero'}" x1="${L}" x2="${W - R}" y1="${y(t)}" y2="${y(t)}"/><text x="${L - 6}" y="${y(t) + 4}" text-anchor="end">${t}</text>`).join('')}
+    ${games.filter((g, i) => i % every === 0 || g === last).map(g => `<text x="${x(g.day)}" y="${H - 6}" text-anchor="middle">${g.day}ª</text>`).join('')}
+    <path class="avg" d="${path('avg')}"/><path class="val" d="${path('val')}"/>
+    ${games.map(g => `<g><circle class="hit" cx="${x(g.day)}" cy="${y(g.val)}" r="12" tabindex="0"><title>${g.day}ª giornata: ${g.val} (media ${g.avg.toFixed(1)})</title></circle><circle cx="${x(g.day)}" cy="${y(g.val)}" r="4"/></g>`).join('')}
+    <text class="label" x="${x(last.day) + 10}" y="${ly1 + 4 + gap}">${last.val}</text>
+    <text x="${x(last.day) + 10}" y="${ly2 + 4 - gap}">${last.avg.toFixed(1)}</text>
+  </svg>`;
+}

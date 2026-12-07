@@ -22,6 +22,7 @@ create index matches_day on public.matches (day);
 create table public.ratings (
   match_id int not null references public.matches, player_id int not null, val int not null,
   min int, -- minuti giocati: chi resta in panchina non abbassa la media
+  stats jsonb, -- voci della valutazione dal tabellino Lega (chiavi come l'API) + home: giocava in casa
   primary key (match_id, player_id));
 
 create table public.lineups (

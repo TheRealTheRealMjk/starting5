@@ -7,7 +7,7 @@
   <meta name="description" content="Scegli 5 giocatori di Serie A ogni giornata: vince chi somma la valutazione Lega più alta.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23f26b1d'/%3E%3Cg fill='none' stroke='%231a1206' stroke-width='3'%3E%3Cpath d='M2 32h60M32 2v60M11 11c12 10 12 32 0 42M53 11c-12 10-12 32 0 42'/%3E%3C/g%3E%3C/svg%3E">
   <link rel="stylesheet" href="fonts.css?v=6">
-  <link rel="stylesheet" href="style.css?v=25">
+  <link rel="stylesheet" href="style.css?v=26">
 </head>
 <body>
   <header class="topbar">
@@ -133,6 +133,11 @@
       <table class="card standings"><thead><tr><th>#</th><th>Utente</th><th>Punti</th></tr></thead><tbody id="total-table"></tbody></table>
     </section>
     <section id="tab-stats" hidden>
+      <div class="card find">
+        <h3>Cerca giocatore</h3>
+        <input id="st-search" type="search" placeholder="Nome o squadra" aria-label="Cerca giocatore per nome o squadra" autocomplete="off">
+        <ul id="st-found" class="found"></ul>
+      </div>
       <p class="hint" id="stats-msg" role="status"></p>
       <div class="tops">
         <div class="card top wide"><h3>Best <b>5</b> <small id="best-sum">miglior quintetto schierabile</small></h3><ol id="st-best"></ol></div>
@@ -144,6 +149,19 @@
         <div class="card top"><h3>Top <b>5</b> Piccoli <small>giornata</small></h3><ol id="st-small-day"></ol></div>
       </div>
     </section>
+
+    <dialog id="player-card" class="card sheet" aria-labelledby="pc-name">
+      <header><h3 id="pc-name"></h3><small id="pc-meta"></small><button class="small ghost" id="pc-close" aria-label="Chiudi">×</button></header>
+      <div id="pc-chart" class="chart"></div>
+      <div class="scroll"><table class="box">
+        <thead><tr><th>Partita</th><th><abbr title="Minuti">Min</abbr></th><th><abbr title="Punti">Pt</abbr></th><th><abbr title="Tiri da 2 segnati/tentati">2P</abbr></th>
+          <th><abbr title="Tiri da 3 segnati/tentati">3P</abbr></th><th><abbr title="Tiri liberi segnati/tentati">TL</abbr></th><th><abbr title="Rimbalzi offensivi">RO</abbr></th>
+          <th><abbr title="Rimbalzi difensivi">RD</abbr></th><th><abbr title="Assist">As</abbr></th><th><abbr title="Palle recuperate">PR</abbr></th><th><abbr title="Palle perse">PP</abbr></th>
+          <th><abbr title="Stoppate date">ST</abbr></th><th><abbr title="Stoppate subite">SS</abbr></th><th><abbr title="Falli commessi">FC</abbr></th><th><abbr title="Falli subiti">FS</abbr></th>
+          <th><abbr title="Valutazione Lega">Val</abbr></th></tr></thead>
+        <tbody id="pc-rows"></tbody>
+      </table></div>
+    </dialog>
 
     <section id="tab-leagues" hidden>
       <p class="hint" id="leagues-hint">Accedi per creare una lega privata o entrare in quella dei tuoi amici.</p>
@@ -192,6 +210,6 @@
     <p><a href="come-si-gioca.html">Come si gioca</a> · <a href="privacy.html">Privacy</a></p>
   </footer>
   <script src="vendor/supabase.js?v=6"></script>
-  <script type="module" src="app.js?v=31"></script>
+  <script type="module" src="app.js?v=32"></script>
 </body>
 </html>
