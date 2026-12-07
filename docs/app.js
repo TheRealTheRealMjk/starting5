@@ -53,14 +53,16 @@ function showTab(name) {
   document.querySelectorAll('nav button').forEach(x => x.classList.toggle('active', x.dataset.tab === name));
   document.querySelectorAll('main section').forEach(s => s.hidden = s.id !== `tab-${name}`);
   if (name === 'day') loadStandings($('#day-table'), $('#standings-day').value);
-  if (name === 'total') loadStandings($('#total-table'));
+  if (name === 'total') loadStandings($('#total-table'), null, $('#standings-season').value);
   if (name === 'stats') loadStats().catch(err => { statsLoaded = false; $('#stats-msg').textContent = err.message; });
   if (name === 'profile') { $('#rename-msg').textContent = ''; loadProfile().catch(err => $('#rename-msg').textContent = err.message); }
 }
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
 
-async function loadStandings(tbody, day) {
-  const rows = await q(sb.rpc('standings', { ...(day && { p_day: Number(day) }), ...(league && { p_league: Number(league) }) }));
+// range: '' = whole season, 'a-b' = only days a..b (a MiniSeason)
+async function loadStandings(tbody, day, range) {
+  const [from, to] = range ? range.split('-').map(Number) : [];
+  const rows = await q(sb.rpc('standings', { ...(day && { p_day: Number(day) }), ...(league && { p_league: Number(league) }), ...(from && { p_from: from, p_to: to }) }));
   const started = day && isLocked(days.find(d => d.day === Number(day))); // lineups are public once the day starts
   const who = u => started ? `<details name="five" data-user="${esc(u)}"><summary>${esc(u)}</summary><ul class="five"></ul></details>` : esc(u);
   tbody.innerHTML = rows.length
@@ -69,6 +71,17 @@ async function loadStandings(tbody, day) {
   countUp(tbody.querySelectorAll('td:last-child'));
 }
 $('#standings-day').onchange = e => loadStandings($('#day-table'), e.target.value);
+$('#standings-season').onchange = e => loadStandings($('#total-table'), null, e.target.value);
+// MiniSeason = 5 days in a row (1-5, 6-10, ...); only the started ones are listed.
+function fillSeasonSelect() {
+  if (!days.length) return;
+  const y = new Date(days[0].starts_at).getFullYear(), opts = [`<option value="">Stagione ${y}/${String((y + 1) % 100).padStart(2, '0')}</option>`];
+  for (let a = 1, n = 1; a <= lineupDay(); a += 5, n++) {
+    const b = Math.min(a + 4, days.at(-1).day);
+    opts.push(`<option value="${a}-${b}">MiniSeason ${n} (Giornate ${a}-${b})</option>`);
+  }
+  $('#standings-season').innerHTML = opts.join('');
+}
 // Opening a player's name loads their five for the selected day (once).
 $('#day-table').addEventListener('toggle', async e => {
   const ul = e.target.querySelector?.('.five');
@@ -85,7 +98,7 @@ document.querySelectorAll('.standings-league').forEach(sel => sel.onchange = () 
 function fillLeagueSelects() {
   if (!leagues.some(l => String(l.id) === league)) league = '';
   document.querySelectorAll('.standings-league').forEach(sel => {
-    sel.innerHTML = `<option value="">Tutti</option>${leagues.map(l => `<option value="${l.id}">${esc(l.name)}</option>`).join('')}`;
+    sel.innerHTML = `<option value="">Generale</option>${leagues.map(l => `<option value="${l.id}">${esc(l.name)}</option>`).join('')}`;
     sel.value = league;
     sel.parentElement.hidden = !leagues.length;
   });
@@ -224,8 +237,8 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#user-m
 
 async function loadProfile() {
   $('#rename').elements.username.value = me.username;
-  // position = row index, as in the standings tables; 'Tutti' first, then each league
-  const boards = [{ name: 'Tutti' }, ...leagues];
+  // position = row index, as in the standings tables; 'Generale' first, then each league
+  const boards = [{ name: 'Generale' }, ...leagues];
   const [history, ...tables] = await Promise.all([q(sb.rpc('my_history')),
     ...boards.map(l => q(sb.rpc('standings', l.id ? { p_league: l.id } : {})))]);
   $('#my-ranks').innerHTML = boards.map((l, i) => {
@@ -507,6 +520,7 @@ setInterval(tick, 1000);
 
 fillDaySelect($('#lineup-day'), lineupDay());
 fillDaySelect($('#standings-day'), lastPlayedDay());
+fillSeasonSelect();
 // setTimeout: supabase-js advises against awaiting its calls inside this callback
 sb.auth.onAuthStateChange((_event, session) => setTimeout(() => setUser(session?.user ?? null)));
 

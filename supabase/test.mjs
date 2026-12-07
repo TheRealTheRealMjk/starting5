@@ -63,6 +63,9 @@ assert.deepEqual((await as(B, 'select id, from_day, points from my_lineup(2) ord
 assert.deepEqual(await as(A, 'select * from standings(2)'), [{ username: 'anna', points: 79 }, { username: 'bob', points: 0 }]);
 assert.equal((await as(A, 'select from_day from my_lineup(2) limit 1'))[0].from_day, 2);
 assert.deepEqual(await as(A, 'select * from standings()'), [{ username: 'anna', points: 97 }, { username: 'bob', points: 13 }]);
+// MiniSeason: only the days in the range count
+assert.deepEqual(await as(A, 'select * from standings(null, null, 2, 5)'), [{ username: 'anna', points: 79 }, { username: 'bob', points: 0 }]);
+assert.deepEqual(await as(A, 'select * from standings(null, null, 1, 1)'), await as(A, 'select * from standings(1)'));
 assert.deepEqual((await as(A, 'select matches_to_sync() id order by 1')).map(r => r.id), [11]); // 10 is >48h old and has ratings
 // no ratings yet: retried for 7 days (98), then given up (99)
 await pg.exec(`insert into matches values (98,1,now()-interval '3 days',1,2,2),(99,1,now()-interval '8 days',1,2,2)`);
