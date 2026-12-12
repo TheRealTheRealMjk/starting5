@@ -416,9 +416,10 @@ button.ghost:not(.link):hover:not(:disabled) { background-color: transparent; ba
 .tabs { scrollbar-width: none; }
 
 /* next opponent inside a picked slot: "vs CTU 0-8" at home, "@ TVB 6-2" away */
-.slot .vs { margin-top: 6px; padding: 3px 7px; border: 1px solid rgb(255 255 255 / .18); font: 600 14px/1 var(--display); letter-spacing: .06em; color: var(--on-ink); font-variant-numeric: tabular-nums; }
+.slot .next { display: flex; align-items: center; gap: 4px; margin-top: 6px; }
+.slot .vs { padding: 3px 7px; border: 1px solid rgb(255 255 255 / .18); font: 600 14px/1 var(--display); letter-spacing: .06em; color: var(--on-ink); font-variant-numeric: tabular-nums; }
 @media (max-width: 760px) {
-  .slot .vs { grid-column: 2; justify-self: start; margin-top: 4px; }
+  .slot .next { grid-column: 2; justify-self: start; margin-top: 4px; }
   .slot .pos, .slot em { grid-row: span 3; }
 }
 
@@ -522,3 +523,12 @@ button.ghost:not(.link):hover:not(:disabled) { background-color: transparent; ba
 .box td:last-child { font: 800 20px/1 var(--display); }
 .box tr.dnp td { color: var(--muted); }
 .box td.empty { text-align: center; color: var(--muted); padding: 24px; }
+
+/* stats button: opens the player card from the picker and from the lineup */
+.stats-btn { all: unset; box-sizing: border-box; display: inline-grid; place-items: center; flex: none; width: 32px; height: 32px;
+  border-radius: var(--radius); color: var(--muted); cursor: pointer; }
+.stats-btn svg { width: 16px; height: 16px; fill: currentColor; }
+button.stats-btn:hover:not(:disabled) { color: var(--accent-text); background: color-mix(in srgb, var(--accent) 14%, transparent); border: 0; }
+.stats-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 0; }
+.slot .stats-btn { width: 26px; height: 26px; color: var(--on-ink-muted); }
+.slot button.stats-btn:hover:not(:disabled) { color: var(--accent); background: rgb(255 255 255 / .12); }

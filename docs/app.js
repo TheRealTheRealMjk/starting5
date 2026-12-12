@@ -332,6 +332,10 @@ async function loadLineup() {
 }
 $('#lineup-day').onchange = loadLineup;
 
+// Small bar-chart button that opens the player card (handled once, on the document).
+const statsBtn = p => `<button type="button" class="stats-btn" data-stats="${p.id}" aria-label="Statistiche di ${esc(p.name)}" title="Statistiche"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 14V9h3v5zM6.5 14V2h3v12zM11 14V6h3v8z"/></svg></button>`;
+document.addEventListener('click', e => { const b = e.target.closest('[data-stats]'); if (b) { e.preventDefault(); openPlayer(Number(b.dataset.stats)); } });
+
 function renderPicks(scored, added) {
   const all = scored ?? [...picked].map(id => players.find(p => p.id === id)).filter(Boolean), day = selectedDay()?.day;
   const P = all.filter(p => slotOf(p) === 'P'), L = all.filter(p => slotOf(p) === 'L'), J = all.filter(p => !slotOf(p));
@@ -340,7 +344,7 @@ function renderPicks(scored, added) {
   $('#picks').innerHTML = [0, 1, 2, 3, 4].map(i => {
     const p = list[i];
     if (!p) return `<li class="slot"><span class="pos">${i + 1}</span><small>Scegli un ${i < 2 ? 'piccolo' : i > 2 ? 'lungo' : 'piccolo o lungo'}</small></li>`;
-    return `<li class="slot filled${p.id === added ? ' pop' : ''}"><span class="pos">${i + 1}</span><b>${esc(p.name)}</b><small>${esc(p.team)}</small>${vs(p.team)}${scored
+    return `<li class="slot filled${p.id === added ? ' pop' : ''}"><span class="pos">${i + 1}</span><b>${esc(p.name)}</b><small>${esc(p.team)}</small><span class="next">${vs(p.team)}${statsBtn(p)}</span>${scored
       ? `<em>${p.points ?? 0}</em>`
       : `<button class="remove" data-id="${p.id}" aria-label="Togli ${esc(p.name)}">×</button>`}</li>`;
   }).join('');
@@ -370,7 +374,7 @@ function renderPlayers() {
     <label><input type="checkbox" value="${p.id}" ${picked.has(p.id) ? 'checked' : ''}
       ${!picked.has(p.id) && !canPick(p) ? 'disabled' : ''}>
       <span class="nm"><span>${esc(p.name)} <small>${esc(p.role)}</small></span><span class="meta">${esc(p.team)}${prevDay ? ` · ${prevDay}ª giornata <b title="Valutazione nella ${prevDay}ª giornata">${prevVal.get(p.id) ?? '–'}</b>` : ''}</span><span class="opp">${vs(p.team)}</span></span>
-      <span class="avg" title="Costo = valutazione media${p.games ? ` in ${p.games} partite` : ': nessuna partita giocata'}">${dan(cost(p))}</span></label>`).join('')}</fieldset>`).join('');
+      <span class="avg" title="Costo = valutazione media${p.games ? ` in ${p.games} partite` : ': nessuna partita giocata'}">${dan(cost(p))}</span>${statsBtn(p)}</label>`).join('')}</fieldset>`).join('');
 }
 $('#picks').onclick = e => {
   const id = Number(e.target.closest('.remove')?.dataset.id);
@@ -607,6 +611,7 @@ $('#player-card').onclick = e => { if (e.target === e.currentTarget) e.currentTa
 
 async function openPlayer(id) {
   const p = players.find(x => x.id === id), rowsEl = $('#pc-rows');
+  if (!p) return; // no longer in an LBA roster: no name or team to show
   $('#pc-name').textContent = p.name;
   $('#pc-meta').textContent = `${p.team} · ${p.role ?? ''} · media ${p.avg_val ?? '–'} in ${p.games ?? 0} partite`;
   $('#pc-chart').innerHTML = '';
