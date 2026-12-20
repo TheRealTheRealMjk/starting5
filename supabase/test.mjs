@@ -51,6 +51,14 @@ assert.equal((await as(A, 'select * from my_lineup(1)')).find(p => p.id === 1).p
 // others' lineups: anyone sees them once the day has started (day 1), nobody before (day 2, saved above)
 assert.deepEqual((await as('', `select name, points::int from day_lineup(1, 'anna')`)).map(r => [r.name, r.points]),
   [['P1', 20], ['P4', 0], ['P3', -2], ['P2', null], ['P5', null]]);
+// NE: day 1 is over; P4 sat on the bench (0 min), P2 and P5 aren't on the scoresheet; P1 and P3 played
+assert.deepEqual((await as('', `select name, ne from day_lineup(1, 'anna')`)).map(r => [r.name, r.ne]),
+  [['P1', false], ['P4', true], ['P3', false], ['P2', true], ['P5', true]]);
+// while a game of the team is still going, nobody of that team is NE yet
+await pg.exec(`insert into matches values (15,1,now()-interval '1 hour',2,1,1)`);
+assert.deepEqual((await as('', `select name from day_lineup(1, 'anna') where ne`)).map(r => r.name), []);
+await pg.exec('delete from matches where id = 15');
+assert.deepEqual((await as(A, 'select name from my_lineup(1) where ne order by 1')).map(r => r.name), ['P2', 'P4', 'P5']);
 // price on day 1 = average of the days before it: none, so 0 for everyone
 assert.deepEqual((await as('', `select distinct cost::float from day_lineup(1, 'anna')`)).map(r => r.cost), [0]);
 assert.deepEqual(await as(B, `select * from day_lineup(2, 'anna')`), []);

@@ -39,6 +39,8 @@ function matchup(team, day) {
 const CODES = { 1750: 'VIR', 1751: 'MIL', 1752: 'TOR', 1753: 'VEN', 1760: 'REG', 1761: 'BCR', 1762: 'MAX', 1763: 'TNT', 1764: 'TVB',
   1765: 'CTU', 1766: 'VAR', 1767: 'TRI', 1768: 'SCA', 1769: 'VER', 1771: 'UDI', 1772: 'NAP' };
 const code = id => CODES[id] ?? String(teamName.get(id) ?? '').slice(0, 3).toUpperCase();
+// A lineup player's points: NE (non entrato) once his game is over and he never got on the court, else the points or `none`.
+const pts = (r, none) => r.ne ? 'NE' : r.points ?? none;
 const lastPlayedDay = () => (days.findLast(isLocked) ?? days[0])?.day;
 
 function fillDaySelect(sel, selected) {
@@ -88,7 +90,7 @@ $('#day-table').addEventListener('toggle', async e => {
   if (!e.target.open || !ul || ul.childElementCount) return;
   try {
     const rows = await q(sb.rpc('day_lineup', { p_day: Number($('#standings-day').value), p_username: e.target.dataset.user }));
-    ul.innerHTML = rows.length ? rows.map(r => `<li><span>${esc(r.name)}<small>${esc(r.team ?? '')}${r.cost != null ? ` · ${dan(Math.round(r.cost * 10))}` : ''}</small></span><b>${r.points ?? '–'}</b></li>`).join('')
+    ul.innerHTML = rows.length ? rows.map(r => `<li><span>${esc(r.name)}<small>${esc(r.team ?? '')}${r.cost != null ? ` · ${dan(Math.round(r.cost * 10))}` : ''}</small></span><b>${pts(r, '–')}</b></li>`).join('')
       : '<li class="empty">Nessuna formazione</li>';
   } catch (err) { ul.innerHTML = `<li class="empty">${esc(err.message)}</li>`; }
 }, true);
@@ -249,7 +251,7 @@ async function loadProfile() {
   history.forEach(r => days.set(r.day, [...(days.get(r.day) ?? []), r]));
   $('#my-history').innerHTML = days.size ? [...days].map(([day, rows]) => `<li>
     <header><b>${day}ª giornata</b>${rows[0].from_day < day ? `<small>formazione della ${rows[0].from_day}ª</small>` : ''}<em>${rows.reduce((s, r) => s + Number(r.points ?? 0), 0)}</em></header>
-    <p>${rows.map(r => `<span>${esc(r.name)} <b>${r.points ?? 0}</b></span>`).join('')}</p></li>`).join('')
+    <p>${rows.map(r => `<span>${esc(r.name)} <b>${pts(r, 0)}</b></span>`).join('')}</p></li>`).join('')
     : '<li class="empty">Nessuna giornata giocata finora.</li>';
 }
 
@@ -345,7 +347,7 @@ function renderPicks(scored, added) {
     const p = list[i];
     if (!p) return `<li class="slot"><span class="pos">${i + 1}</span><small>Scegli un ${i < 2 ? 'piccolo' : i > 2 ? 'lungo' : 'piccolo o lungo'}</small></li>`;
     return `<li class="slot filled${p.id === added ? ' pop' : ''}"><span class="pos">${i + 1}</span><b>${esc(p.name)}</b><small>${esc(p.team)}</small><span class="next">${vs(p.team)}${statsBtn(p)}</span>${scored
-      ? `<em>${p.points ?? 0}</em>`
+      ? `<em>${pts(p, 0)}</em>`
       : `<button class="remove" data-id="${p.id}" aria-label="Togli ${esc(p.name)}">×</button>`}</li>`;
   }).join('');
   $('#save').disabled = picked.size !== 5 || left() < 0;
@@ -373,7 +375,7 @@ function renderPlayers() {
   $('#players').innerHTML = cols.map(([title, shown]) => `<fieldset><legend>${title} · ${s ? `${shown.length} ${shown.length === 1 ? 'trovato' : 'trovati'}` : `i migliori per media entro ${dan(Math.max(left(), 0))}`}</legend>${shown.map(p => `
     <label><input type="checkbox" value="${p.id}" ${picked.has(p.id) ? 'checked' : ''}
       ${!picked.has(p.id) && !canPick(p) ? 'disabled' : ''}>
-      <span class="nm"><span>${esc(p.name)} <small>${esc(p.role)}</small></span><span class="meta">${esc(p.team)}${prevDay ? ` · ${prevDay}ª giornata <b title="Valutazione nella ${prevDay}ª giornata">${prevVal.get(p.id) ?? '–'}</b>` : ''}</span><span class="opp">${vs(p.team)}</span></span>
+      <span class="nm"><span>${esc(p.name)} <small>${esc(p.role)}</small></span><span class="meta">${esc(p.team)}${prevDay && prevVal ? ` · ${prevDay}ª giornata <b title="Valutazione nella ${prevDay}ª giornata">${prevVal.get(p.id) ?? (matchup(p.team, prevDay) ? 'NE' : '–')}</b>` : ''}</span><span class="opp">${vs(p.team)}</span></span>
       <span class="avg" title="Costo = valutazione media${p.games ? ` in ${p.games} partite` : ': nessuna partita giocata'}">${dan(cost(p))}</span>${statsBtn(p)}</label>`).join('')}</fieldset>`).join('');
 }
 $('#picks').onclick = e => {
@@ -421,7 +423,8 @@ teamName = new Map(teams.map(t => [t.id, t.name]));
 records = new Map(recs.map(r => [r.team_id, r]));
 // Last finished day's ratings, shown in the picker; a failure only hides them.
 prevDay = days.filter(d => Date.parse(d.ends_at) <= Date.now()).at(-1)?.day;
-if (prevDay) prevVal = new Map((await sb.from('ratings').select('player_id, val, matches!inner(day)').eq('matches.day', prevDay)).data?.map(r => [r.player_id, r.val]) ?? []);
+// a day is over only when all its games are: no minutes there (bench, or not on the scoresheet) is NE
+if (prevDay) { const { data } = await sb.from('ratings').select('player_id, val, min, matches!inner(day)').eq('matches.day', prevDay); prevVal = data && new Map(data.filter(r => r.min !== 0).map(r => [r.player_id, r.val])); }
 const topList = (rows, val) => rows.length
   ? rows.map(r => `<li><span class="nm">${esc(r.name)} <small>${esc(r.team)}</small></span><b>${val(r)}</b></li>`).join('')
   : '<li class="empty">Ancora nessun dato</li>';
