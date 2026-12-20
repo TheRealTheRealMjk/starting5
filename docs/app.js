@@ -35,6 +35,8 @@ function matchup(team, day) {
   const home = teamName.get(m.home_id) === team, opp = home ? m.away_id : m.home_id;
   return { opp: teamName.get(opp), oppId: opp, home, oppRecord: record(opp) };
 }
+// Points of a lineup player on a day: no rating once his team's game is over = not in the match sheet (NE).
+const pts = (r, day, none = 0) => r.points ?? (matches.some(m => m.day === day && m.status === 2 && [m.home_id, m.away_id].some(t => teamName.get(t) === r.team)) ? 'NE' : none);
 // shortcut: codes keyed by LBA team id (names change with sponsors); a new team falls back to its first 3 letters until added here
 const CODES = { 1750: 'VIR', 1751: 'MIL', 1752: 'TOR', 1753: 'VEN', 1760: 'REG', 1761: 'BCR', 1762: 'MAX', 1763: 'TNT', 1764: 'TVB',
   1765: 'CTU', 1766: 'VAR', 1767: 'TRI', 1768: 'SCA', 1769: 'VER', 1771: 'UDI', 1772: 'NAP' };
@@ -88,7 +90,7 @@ $('#day-table').addEventListener('toggle', async e => {
   if (!e.target.open || !ul || ul.childElementCount) return;
   try {
     const rows = await q(sb.rpc('day_lineup', { p_day: Number($('#standings-day').value), p_username: e.target.dataset.user }));
-    ul.innerHTML = rows.length ? rows.map(r => `<li><span>${esc(r.name)}<small>${esc(r.team ?? '')}${r.cost != null ? ` · ${dan(Math.round(r.cost * 10))}` : ''}</small></span><b>${r.points ?? '–'}</b></li>`).join('')
+    ul.innerHTML = rows.length ? rows.map(r => `<li><span>${esc(r.name)}<small>${esc(r.team ?? '')}${r.cost != null ? ` · ${dan(Math.round(r.cost * 10))}` : ''}</small></span><b>${pts(r, Number($('#standings-day').value), '–')}</b></li>`).join('')
       : '<li class="empty">Nessuna formazione</li>';
   } catch (err) { ul.innerHTML = `<li class="empty">${esc(err.message)}</li>`; }
 }, true);
@@ -249,7 +251,7 @@ async function loadProfile() {
   history.forEach(r => days.set(r.day, [...(days.get(r.day) ?? []), r]));
   $('#my-history').innerHTML = days.size ? [...days].map(([day, rows]) => `<li>
     <header><b>${day}ª giornata</b>${rows[0].from_day < day ? `<small>formazione della ${rows[0].from_day}ª</small>` : ''}<em>${rows.reduce((s, r) => s + Number(r.points ?? 0), 0)}</em></header>
-    <p>${rows.map(r => `<span>${esc(r.name)} <b>${r.points ?? 0}</b></span>`).join('')}</p></li>`).join('')
+    <p>${rows.map(r => `<span>${esc(r.name)} <b>${pts(r, day)}</b></span>`).join('')}</p></li>`).join('')
     : '<li class="empty">Nessuna giornata giocata finora.</li>';
 }
 
@@ -345,7 +347,7 @@ function renderPicks(scored, added) {
     const p = list[i];
     if (!p) return `<li class="slot"><span class="pos">${i + 1}</span><small>Scegli un ${i < 2 ? 'piccolo' : i > 2 ? 'lungo' : 'piccolo o lungo'}</small></li>`;
     return `<li class="slot filled${p.id === added ? ' pop' : ''}"><span class="pos">${i + 1}</span><b>${esc(p.name)}</b><small>${esc(p.team)}</small><span class="next">${vs(p.team)}${statsBtn(p)}</span>${scored
-      ? `<em>${p.points ?? 0}</em>`
+      ? `<em>${pts(p, day)}</em>`
       : `<button class="remove" data-id="${p.id}" aria-label="Togli ${esc(p.name)}">×</button>`}</li>`;
   }).join('');
   $('#save').disabled = picked.size !== 5 || left() < 0;
@@ -409,7 +411,7 @@ try {
   q(sb.from('player_list').select('*').order('avg_val', { ascending: false, nullsFirst: false }).order('name')),
   q(sb.from('top_season').select('*')),
   q(sb.from('top_last_day').select('*')),
-  q(sb.from('matches').select('day, starts_at, home_id, away_id').order('starts_at')),
+  q(sb.from('matches').select('day, starts_at, home_id, away_id, status').order('starts_at')),
   q(sb.from('teams').select('id, name')),
   q(sb.from('team_records').select('*')),
 ]);
