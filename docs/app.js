@@ -565,7 +565,8 @@ async function loadStats() {
   const vsAvg = played.filter(p => p.before >= 5);
   const pctItem = p => item(p, `${p.val} vs media ${p.before.toFixed(1)}`, pctText(p));
   list('#st-surprise', top(vsAvg, p => p.pct), pctItem);
-  list('#st-flop', top(vsAvg, p => -p.pct), pctItem);
+  // flop by points lost, not %: below zero the % favours small averages (-3 on 5 = -160%, -5 on 14.7 = -134%)
+  list('#st-flop', top(vsAvg, p => p.before - p.val), p => item(p, `${p.val} vs media ${p.before.toFixed(1)} · ${pctText(p)}`, (p.val - p.before).toFixed(1)));
   for (const [slot, name] of [['L', 'big'], ['P', 'small']]) {
     list(`#st-${name}-avg`, top(players.filter(p => slotOf(p) === slot && p.games >= 3), p => p.avg_val), p => item(p, `${p.games} partite`, Number(p.avg_val).toFixed(1)));
     list(`#st-${name}-day`, top(played.filter(p => slotOf(p) === slot), p => p.val), p => item(p, '', p.val));
