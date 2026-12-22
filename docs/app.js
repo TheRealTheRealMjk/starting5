@@ -32,12 +32,35 @@ const currentDay = () => (days.find(d => !isLocked(d)) ?? days.at(-1))?.day;
 // The last day to show: the one being played, else the next to pick (as in save_lineup).
 const lineupDay = () => inProgress()?.day ?? currentDay();
 const record = id => { const r = records.get(id); return r ? `${r.wins}-${r.losses}` : '0-0'; };
-// The match a team plays on a day: { opp: name, home: bool, oppRecord: 'W-L' } or undefined.
+// The match a team plays on a day: { m: match, opp: name, home: bool, oppRecord: 'W-L' } or undefined.
 function matchup(team, day) {
   const m = matches.find(m => m.day === day && (teamName.get(m.home_id) === team || teamName.get(m.away_id) === team));
   if (!m) return;
   const home = teamName.get(m.home_id) === team, opp = home ? m.away_id : m.home_id;
-  return { opp: teamName.get(opp), oppId: opp, home, oppRecord: record(opp) };
+  return { m, opp: teamName.get(opp), oppId: opp, home, oppRecord: record(opp) };
+}
+const loadMatches = () => q(sb.from('matches').select('id, day, starts_at, home_id, away_id, status, home_score, away_score').order('starts_at'));
+// Score seen from one side, its own points first; W/L only once the match is over.
+function score(m, home) {
+  const [mine, theirs] = home ? [m.home_score, m.away_score] : [m.away_score, m.home_score];
+  if (!mine && !theirs) return ''; // null or 0-0: LBA has no score yet
+  return `${mine}-${theirs}${m.status === 2 ? `<b class="${mine > theirs ? 'w' : 'l'}">${mine > theirs ? 'W' : 'L'}</b>` : ''}`;
+}
+const playing = m => m.status !== 2 && Date.parse(m.starts_at) <= Date.now();
+// LBA gives no game clock: ten players are always on court, so the minute is the sum of the minutes played / 10.
+async function addMinutes(ms) {
+  if (!ms.length) return;
+  const { data } = await sb.from('ratings').select('match_id, min').in('match_id', ms.map(m => m.id)); // on failure: no minute
+  for (const m of ms) m.minute = Math.round((data ?? []).reduce((sum, r) => sum + (r.match_id === m.id ? r.min : 0), 0) / 10);
+}
+// Where a team's match of the day stands: over, being played (both with the score, plus the minute), or when it starts.
+function gameState(team, day) {
+  const { m, home } = matchup(team, day) ?? {};
+  if (!m) return 'non gioca';
+  const s = score(m, home), res = s && ` · <span class="res">${s}</span>`;
+  if (m.status === 2) return `terminata${res}`;
+  if (playing(m)) return `<span class="live">in corso${m.minute ? ` · ${m.minute}'` : ''}</span>${res}`;
+  return new Date(m.starts_at).toLocaleString('it-IT', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
 // Points of a lineup player on a day: no rating once his team's game is over = not in the match sheet (NE).
 const pts = (r, day, none = 0) => r.points ?? (matches.some(m => m.day === day && m.status === 2 && [m.home_id, m.away_id].some(t => teamName.get(t) === r.team)) ? 'NE' : none);
@@ -96,8 +119,12 @@ $('#day-table').addEventListener('toggle', async e => {
   const ul = e.target.querySelector?.('.five');
   if (!e.target.open || !ul || ul.childElementCount) return;
   try {
-    const rows = await q(sb.rpc('day_lineup', { p_day: Number($('#standings-day').value), p_username: e.target.dataset.user }));
-    ul.innerHTML = rows.length ? rows.map(r => `<li><span>${esc(r.name)}<small>${esc(r.team ?? '')}${r.cost != null ? ` · ${dan(Math.round(r.cost * 10))}` : ''}</small></span><b>${pts(r, Number($('#standings-day').value), '–')}</b></li>`).join('')
+    const day = Number($('#standings-day').value);
+    // matches again: their status changes while the page stays open
+    const [rows, fresh] = await Promise.all([q(sb.rpc('day_lineup', { p_day: day, p_username: e.target.dataset.user })), loadMatches()]);
+    await addMinutes(fresh.filter(m => m.day === day && playing(m)));
+    matches = fresh;
+    ul.innerHTML = rows.length ? rows.map(r => `<li><span>${esc(r.name)}<small>${esc(r.team ?? '')}${r.cost != null ? ` · ${dan(Math.round(r.cost * 10))}` : ''}</small><small>${gameState(r.team, day)}</small></span><b>${pts(r, day, '–')}</b></li>`).join('')
       : '<li class="empty">Nessuna formazione</li>';
   } catch (err) { ul.innerHTML = `<li class="empty">${esc(err.message)}</li>`; }
 }, true);
@@ -464,7 +491,7 @@ try {
   q(sb.from('player_list').select('*').order('avg_val', { ascending: false, nullsFirst: false }).order('name')),
   q(sb.from('top_season').select('*')),
   q(sb.from('top_last_day').select('*')),
-  q(sb.from('matches').select('day, starts_at, home_id, away_id, status').order('starts_at')),
+  loadMatches(),
   q(sb.from('teams').select('id, name')),
   q(sb.from('team_records').select('*')),
 ]);
@@ -685,8 +712,7 @@ async function openPlayer(id) {
 
 function boxRow(g, p) {
   const m = g.matches, s = g.stats, home = s?.home ?? teamName.get(m.home_id) === p.team; // before the box score was saved: today's team
-  const [mine, theirs] = home ? [m.home_score, m.away_score] : [m.away_score, m.home_score];
-  const res = m.status === 2 && mine != null ? `${mine}-${theirs}<b class="${mine > theirs ? 'w' : 'l'}">${mine > theirs ? 'W' : 'L'}</b>` : 'in corso';
+  const res = (m.status === 2 && score(m, home)) || 'in corso';
   const first = `<td><small>${m.day}ª · ${home ? 'vs' : '@'} ${esc(teamName.get(home ? m.away_id : m.home_id) ?? '')}</small><span class="res">${res}</span></td>`;
   if (!(g.min > 0)) return `<tr class="dnp">${first}<td colspan="14">non è entrato</td><td>${g.val}</td></tr>`;
   const v = k => s ? s[k] : '–', shot = k => s ? `${s[k + '_r']}/${s[k + '_t']}` : '–';
