@@ -360,7 +360,8 @@ $('#auth').onsubmit = async e => {
 // ---------- lineup ----------
 const selectedDay = () => days.find(d => d.day === Number($('#lineup-day').value));
 // At least 2 piccoli and 2 lunghi, as in save_lineup. Unknown role ('-'): not selectable until set in players.role.
-const slotOf = p => { const r = p?.role ?? players.find(x => x.id === p?.id)?.role; return /Play|Guardia/.test(r) ? 'P' : /Ala|Centro/.test(r) ? 'L' : null; };
+const roleOf = p => p?.role ?? players.find(x => x.id === p?.id)?.role; // lineup rows come without it
+const slotOf = p => { const r = roleOf(p); return /Play|Guardia/.test(r) ? 'P' : /Ala|Centro/.test(r) ? 'L' : null; };
 const counts = () => { const c = { P: 0, L: 0 }; picked.forEach(id => c[slotOf(players.find(p => p.id === id))]++); return c; };
 // Budget, as in save_lineup: each player costs his season average (negative or no games = 0). Tenths as integers: no float drift.
 const BUDGET = 80, cost = p => Math.max(Math.round(Number(p?.avg_val ?? 0) * 10), 0);
@@ -398,7 +399,7 @@ function renderPicks(scored, added) {
   $('#picks').innerHTML = [0, 1, 2, 3, 4].map(i => {
     const p = list[i];
     if (!p) return `<li class="slot"><span class="pos">${i + 1}</span><small>Scegli un ${i < 2 ? 'piccolo' : i > 2 ? 'lungo' : 'piccolo o lungo'}</small></li>`;
-    return `<li class="slot filled${p.id === added ? ' pop' : ''}"><span class="pos">${i + 1}</span><b>${esc(p.name)}</b><small>${esc(p.team)}</small><span class="next">${vs(p.team)}<span class="cost" title="Costo al momento della scelta">${dan(scored ? Math.round((p.cost ?? 0) * 10) : cost(p))}</span>${statsBtn(p)}</span>${scored
+    return `<li class="slot filled${p.id === added ? ' pop' : ''}"><span class="pos">${i + 1}</span><b>${esc(p.name)} <small>${esc(roleOf(p))}</small></b><small>${esc(p.team)}</small><span class="next">${vs(p.team)}<span class="cost" title="Costo al momento della scelta">${dan(scored ? Math.round((p.cost ?? 0) * 10) : cost(p))}</span>${statsBtn(p)}</span>${scored
       ? `<em>${pts(p, day)}</em>`
       : `<button class="remove" data-id="${p.id}" aria-label="Togli ${esc(p.name)}">×</button>`}</li>`;
   }).join('');
