@@ -346,7 +346,7 @@ function renderPicks(scored, added) {
   $('#picks').innerHTML = [0, 1, 2, 3, 4].map(i => {
     const p = list[i];
     if (!p) return `<li class="slot"><span class="pos">${i + 1}</span><small>Scegli un ${i < 2 ? 'piccolo' : i > 2 ? 'lungo' : 'piccolo o lungo'}</small></li>`;
-    return `<li class="slot filled${p.id === added ? ' pop' : ''}"><span class="pos">${i + 1}</span><b>${esc(p.name)}</b><small>${esc(p.team)}</small><span class="next">${vs(p.team)}${statsBtn(p)}</span>${scored
+    return `<li class="slot filled${p.id === added ? ' pop' : ''}"><span class="pos">${i + 1}</span><b>${esc(p.name)}</b><small>${esc(p.team)}</small><span class="next">${vs(p.team)}<span class="cost" title="Costo al momento della scelta">${dan(scored ? Math.round((p.cost ?? 0) * 10) : cost(p))}</span>${statsBtn(p)}</span>${scored
       ? `<em>${pts(p, day)}</em>`
       : `<button class="remove" data-id="${p.id}" aria-label="Togli ${esc(p.name)}">×</button>`}</li>`;
   }).join('');

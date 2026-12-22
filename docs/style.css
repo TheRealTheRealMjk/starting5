@@ -530,5 +530,6 @@ button.ghost:not(.link):hover:not(:disabled) { background-color: transparent; ba
 .stats-btn svg { width: 16px; height: 16px; fill: currentColor; }
 button.stats-btn:hover:not(:disabled) { color: var(--accent-text); background: color-mix(in srgb, var(--accent) 14%, transparent); border: 0; }
 .stats-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 0; }
+.slot .cost { font: 600 14px/1 var(--display); color: var(--accent); white-space: nowrap; }
 .slot .stats-btn { width: 26px; height: 26px; color: var(--on-ink-muted); }
 .slot button.stats-btn:hover:not(:disabled) { color: var(--accent); background: rgb(255 255 255 / .12); }

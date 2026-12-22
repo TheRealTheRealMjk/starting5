@@ -154,4 +154,8 @@ await rejects(pg.exec(`insert into news (day, key, body) values (1, 'day:1', 'do
 assert.deepEqual(await asAuth(A, 'select key from news'), [{ key: 'day:1' }]);
 await rejects(asAuth(A, `insert into news (day, key, body) values (1, 'x', 'y')`), /denied|policy/);
 assert.deepEqual(await as(A, 'select * from most_picked(1)'), [{ name: 'P1', picks: 1n }]); // only anna's lineup is left
+// my_lineup: the price paid is the average up to the day before the save (negatives count as 0)
+await as(A, 'select save_lineup(2, array[1,3,4,6,7])');
+assert.deepEqual((await as(A, 'select id, cost from my_lineup(2) order by id')).map(r => [r.id, Number(r.cost)]),
+  [[1, 20], [3, 0], [4, 0], [6, 15], [7, 0]]);
 console.log('ok');

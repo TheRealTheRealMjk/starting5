@@ -118,12 +118,15 @@ end $$;
 -- La formazione vale anche per le giornate successive finché non ne salvi una nuova: per la giornata N conta l'ultima salvata
 -- per una giornata <= N, così come è (anche se ai prezzi di oggi sforerebbe il budget). from_day = giornata in cui è stata salvata.
 create function public.my_lineup(p_day int)
-returns table (id int, name text, team text, points bigint, from_day int)
+returns table (id int, name text, team text, points bigint, from_day int, cost numeric)
 language sql stable set search_path = '' as $$
   select p.id, p.name, t.name,
     (select sum(r.val) from public.ratings r join public.matches m on m.id = r.match_id
       where m.day = p_day and r.player_id = p.id),
-    l.day
+    l.day,
+    -- prezzo pagato = media fino alla giornata prima del salvataggio, come il budget di save_lineup (negativa o senza partite = 0)
+    (select greatest(coalesce(round(avg(r.val) filter (where r.min > 0), 1), 0), 0)
+      from public.ratings r join public.matches m on m.id = r.match_id where m.day < l.day and r.player_id = p.id)
   from public.lineups l join public.players p on p.id = l.player_id
   left join public.teams t on t.id = p.team_id
   where l.user_id = auth.uid()
