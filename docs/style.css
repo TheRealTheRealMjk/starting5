@@ -96,6 +96,7 @@ label small { text-transform: none; letter-spacing: 0; font-weight: 400; }
 .auth .row { display: flex; gap: 10px; }
 .auth .row button { flex: 1; }
 .auth button.ghost { color: var(--fg); }
+.auth button.link { justify-self: start; font-size: 14px; }
 #auth-msg { margin: 0; min-height: 1.5em; font-size: 14px; color: var(--muted); }
 #auth-msg:empty { display: none; }
 
@@ -191,9 +192,9 @@ fieldset input { width: 18px; height: 18px; accent-color: var(--accent); flex: n
 .standings th:last-child, .standings td:last-child { text-align: right; font: 800 22px/1 var(--display); font-variant-numeric: tabular-nums; }
 .standings th:last-child { font: inherit; font-size: 12px; }
 .standings td:first-child { width: 64px; font-size: 24px; font-weight: 800; color: var(--muted); font-variant-numeric: tabular-nums; }
-.standings tbody tr:nth-child(1) td:first-child { color: var(--gold); }
-.standings tbody tr:nth-child(2) td:first-child { color: var(--silver); }
-.standings tbody tr:nth-child(3) td:first-child { color: var(--bronze); }
+.standings tbody tr[data-rank="1"] td:first-child { color: var(--gold); }
+.standings tbody tr[data-rank="2"] td:first-child { color: var(--silver); }
+.standings tbody tr[data-rank="3"] td:first-child { color: var(--bronze); }
 .standings tr.me td { background: color-mix(in srgb, var(--accent) 12%, transparent); font-weight: 600; }
 .standings tr.me td:first-child { box-shadow: inset 4px 0 0 var(--accent); }
 
@@ -448,8 +449,9 @@ button.ghost:not(.link):hover:not(:disabled) { background-color: transparent; ba
 .profile-card { padding: 16px 20px 20px; display: grid; gap: 12px; align-content: start; }
 .profile-card h3 { margin: 0; font: 800 24px/1.1 var(--display); text-transform: uppercase; }
 .profile-card h3 small { font: 500 13px/1 Inter, system-ui, sans-serif; text-transform: none; margin-left: 6px; }
-#rename button { justify-self: start; }
-#rename-msg { margin: 0; min-height: 1.5em; color: var(--muted); font-size: 14px; }
+.profile-card:has(.ranks) { grid-row: span 2; }
+#rename button, #password button { justify-self: start; }
+#rename-msg, #password-msg { margin: 0; min-height: 1.5em; color: var(--muted); font-size: 14px; }
 .ranks, .history { list-style: none; margin: 0; padding: 0; }
 .ranks li { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
 .ranks li:first-child { border-top: 0; }

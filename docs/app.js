@@ -2,6 +2,10 @@
 const { createClient } = window.supabase;
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 
+// Read before createClient, which clears the hash: a password reset link signs the user in, an expired link brings an error.
+const linkHash = new URLSearchParams(location.hash.slice(1));
+let recovering = linkHash.get('type') === 'recovery'; // until the new password is saved
+
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -57,9 +61,12 @@ function showTab(name) {
   if (name === 'day') loadStandings($('#day-table'), $('#standings-day').value);
   if (name === 'total') loadStandings($('#total-table'), null, $('#standings-season').value);
   if (name === 'stats') loadStats().catch(err => { statsLoaded = false; $('#stats-msg').textContent = err.message; });
-  if (name === 'profile') { $('#rename-msg').textContent = ''; loadProfile().catch(err => $('#rename-msg').textContent = err.message); }
+  if (name === 'profile') { resetPasswordForm(); $('#rename-msg').textContent = ''; loadProfile().catch(err => $('#rename-msg').textContent = err.message); }
 }
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+
+// Ties share the position and the next one skips: 1, 1, 3. Rows come sorted by points.
+const rank = (rows, r) => rows.findIndex(x => x.points === r.points) + 1;
 
 // range: '' = whole season, 'a-b' = only days a..b (a MiniSeason)
 async function loadStandings(tbody, day, range) {
@@ -68,7 +75,7 @@ async function loadStandings(tbody, day, range) {
   const started = day && isLocked(days.find(d => d.day === Number(day))); // lineups are public once the day starts
   const who = u => started ? `<details name="five" data-user="${esc(u)}"><summary>${esc(u)}</summary><ul class="five"></ul></details>` : esc(u);
   tbody.innerHTML = rows.length
-    ? rows.map((r, i) => `<tr class="${r.username === me?.username ? 'me' : ''}"><td>${i + 1}</td><td>${who(r.username)}</td><td>${r.points}</td></tr>`).join('')
+    ? rows.map(r => `<tr class="${r.username === me?.username ? 'me' : ''}" data-rank="${rank(rows, r)}"><td>${rank(rows, r)}</td><td>${who(r.username)}</td><td>${r.points}</td></tr>`).join('')
     : '<tr><td colspan="3" class="empty">Nessuna formazione per ora</td></tr>';
   countUp(tbody.querySelectorAll('td:last-child'));
 }
@@ -207,10 +214,11 @@ async function setUser(user) {
   // same user again (token refresh, tab back in view): reloading would wipe unsaved picks
   if (me && user?.id === me.id) return;
   const justLoggedIn = user && !me;
-  me = user ? { id: user.id, username: (await q(sb.from('profiles').select('username').eq('id', user.id).maybeSingle()))?.username } : null;
+  me = user ? { id: user.id, email: user.email, username: (await q(sb.from('profiles').select('username').eq('id', user.id).maybeSingle()))?.username } : null;
   $('#account').innerHTML = me ? `<button id="user-btn" class="user" aria-expanded="false" aria-controls="user-menu">${esc(me.username)}</button>
     <div id="user-menu" class="user-menu" hidden><button data-act="profile">Profilo</button><button data-act="logout">Esci</button></div>` : '';
   document.body.classList.toggle('logged', !!me);
+  if (!me) recovering = false;
   $('#auth').hidden = !!me;
   $('#login-hint').hidden = !!me;
   $('[data-tab="lineup"]').hidden = !me;
@@ -223,6 +231,10 @@ async function setUser(user) {
   if (me && justLoggedIn) showTab('lineup');
   await loadLeagues();
   if (me && invite) await joinInvite();
+  if (me && recovering) {
+    showTab('profile');
+    $('#password').elements.password.focus();
+  }
 }
 
 // ---------- user menu + profile ----------
@@ -239,13 +251,13 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#user-m
 
 async function loadProfile() {
   $('#rename').elements.username.value = me.username;
-  // position = row index, as in the standings tables; 'Generale' first, then each league
+  // position as in the standings tables (ties share it); 'Generale' first, then each league
   const boards = [{ name: 'Generale' }, ...leagues];
   const [history, ...tables] = await Promise.all([q(sb.rpc('my_history')),
     ...boards.map(l => q(sb.rpc('standings', l.id ? { p_league: l.id } : {})))]);
   $('#my-ranks').innerHTML = boards.map((l, i) => {
-    const pos = tables[i].findIndex(r => r.username === me.username), row = tables[i][pos];
-    return `<li><span>${esc(l.name)}</span>${row ? `<small>su ${tables[i].length} · ${row.points} punti</small><b>${pos + 1}ª</b>` : '<small>non ancora in classifica</small><b>—</b>'}</li>`;
+    const row = tables[i].find(r => r.username === me.username);
+    return `<li><span>${esc(l.name)}</span>${row ? `<small>su ${tables[i].length} · ${row.points} punti</small><b>${rank(tables[i], row)}ª</b>` : '<small>non ancora in classifica</small><b>—</b>'}</li>`;
   }).join('');
   const days = new Map(); // day → its rows (already ordered by day desc)
   history.forEach(r => days.set(r.day, [...(days.get(r.day) ?? []), r]));
@@ -267,6 +279,36 @@ $('#rename').onsubmit = async e => {
   } catch (err) { msg.textContent = err.message; }
 };
 
+// After a reset link the current password is not asked: it is the forgotten one.
+function resetPasswordForm() {
+  const form = $('#password'), { current } = form.elements;
+  form.reset();
+  current.disabled = current.parentElement.hidden = recovering;
+  $('#password-msg').textContent = recovering ? 'Scegli la nuova password.' : '';
+}
+function checkConfirm(f) {
+  if (f.get('password') !== f.get('confirm')) throw new Error('Le due password non coincidono.');
+}
+
+$('#password').onsubmit = async e => {
+  e.preventDefault();
+  const f = new FormData(e.target), msg = $('#password-msg'), btn = e.target.querySelector('button');
+  btn.disabled = true;
+  msg.textContent = 'Attendere…';
+  try {
+    checkConfirm(f);
+    if (!recovering) await q(sb.auth.signInWithPassword({ email: me.email, password: f.get('current') }));
+    await q(sb.auth.updateUser({ password: f.get('password') }));
+    recovering = false;
+    resetPasswordForm();
+    msg.textContent = 'Password aggiornata ✔';
+  } catch (err) {
+    msg.textContent = /invalid login credentials/i.test(err.message) ? 'La password attuale è errata.' : authError(err);
+  } finally {
+    btn.disabled = false;
+  }
+};
+
 $('#delete-account').onclick = async () => {
   if (!confirm(`Eliminare definitivamente l'account "${me.username}"? Email, username, tutte le formazioni e le leghe che hai creato verranno cancellati. Non si può annullare.`)) return;
   try {
@@ -276,8 +318,17 @@ $('#delete-account').onclick = async () => {
   } catch (err) { alert(err.message); }
 };
 
+const authError = ({ message }) => /email not confirmed/i.test(message) ? 'Email non ancora confermata: clicca il link nella mail che ti abbiamo mandato (se non la trovi, guarda nella cartella Spam).'
+  : /invalid login credentials/i.test(message) ? 'Email o password errate.'
+  : /rate limit|for security purposes/i.test(message) ? 'Troppe richieste, riprova tra qualche minuto.'
+  : /different from the old/i.test(message) ? 'La nuova password deve essere diversa da quella attuale.'
+  : message;
+
+if (linkHash.has('error_code')) $('#auth-msg').textContent = 'Il link non è valido o è scaduto. Se volevi reimpostare la password, richiedine uno nuovo con «Password dimenticata?».';
+
 $('#auth').onsubmit = async e => {
   e.preventDefault();
+  if (e.submitter.value === 'forgot' && !e.target.elements.email.reportValidity()) return; // the button skips the form validation
   const f = new FormData(e.target);
   const email = f.get('email'), password = f.get('password'), username = f.get('username').trim();
   const msg = $('#auth-msg');
@@ -288,7 +339,11 @@ $('#auth').onsubmit = async e => {
     if (e.submitter.value === 'login') {
       await q(sb.auth.signInWithPassword({ email, password }));
       msg.textContent = '';
+    } else if (e.submitter.value === 'forgot') {
+      await q(sb.auth.resetPasswordForEmail(email, { redirectTo: location.href.split('#')[0] }));
+      msg.textContent = `Se ${email} è registrata, riceverai una mail con il link per scegliere una nuova password. Non la trovi? Guarda nella cartella Spam.`;
     } else {
+      checkConfirm(f);
       if (!/^[A-Za-z0-9_.-]{3,20}$/.test(username)) throw new Error('Username: 3-20 caratteri tra lettere, numeri, _ . -');
       const taken = await q(sb.from('profiles').select('id').ilike('username', username.replace(/[_%\\]/g, '\\$&')));
       if (taken.length) throw new Error('Username già registrato. Se ti sei appena registrato tu, conferma dal link nella mail e poi clicca Accedi.');
@@ -296,10 +351,7 @@ $('#auth').onsubmit = async e => {
       msg.textContent = session ? '' : `Registrazione fatta! Abbiamo mandato una mail a ${email}: clicca il link per confermare, poi accedi qui. Non la trovi? Guarda nella cartella Spam e segnala «Non è spam».`;
     }
   } catch (err) {
-    msg.textContent = /email not confirmed/i.test(err.message) ? 'Email non ancora confermata: clicca il link nella mail che ti abbiamo mandato (se non la trovi, guarda nella cartella Spam).'
-      : /invalid login credentials/i.test(err.message) ? 'Email o password errate.'
-      : /rate limit/i.test(err.message) ? 'Troppe richieste, riprova tra qualche minuto.'
-      : err.message;
+    msg.textContent = authError(err);
   } finally {
     buttons.forEach(b => b.disabled = false);
   }

@@ -30,7 +30,8 @@ Classifica per giornata e generale. La formazione si blocca alla palla a due del
 
 ### 3. Collega i due
 Supabase → **Authentication → URL Configuration** → *Site URL* = l'indirizzo GitHub Pages
-(serve per il link nella mail di conferma registrazione).
+(serve per i link nelle mail di conferma registrazione e di recupero password).
+Il testo della mail di recupero si modifica in **Authentication → Email Templates → Reset Password** (di default è in inglese).
 
 ## Test
 
