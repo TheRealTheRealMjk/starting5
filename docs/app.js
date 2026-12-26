@@ -47,11 +47,16 @@ function score(m, home) {
   return `${mine}-${theirs}${m.status === 2 ? `<b class="${mine > theirs ? 'w' : 'l'}">${mine > theirs ? 'W' : 'L'}</b>` : ''}`;
 }
 const playing = m => m.status !== 2 && Date.parse(m.starts_at) <= Date.now();
+// Reload the matches (their status changes while the page stays open) with the match sheets of the day's started games: m.sheet = player id → minutes.
 // LBA gives no game clock: ten players are always on court, so the minute is the sum of the minutes played / 10.
-async function addMinutes(ms) {
-  if (!ms.length) return;
-  const { data } = await sb.from('ratings').select('match_id, min').in('match_id', ms.map(m => m.id)); // on failure: no minute
-  for (const m of ms) m.minute = Math.round((data ?? []).reduce((sum, r) => sum + (r.match_id === m.id ? r.min : 0), 0) / 10);
+async function refreshDay(day) {
+  const fresh = await loadMatches(), ms = fresh.filter(m => m.day === day && Date.parse(m.starts_at) <= Date.now());
+  const { data } = ms.length ? await sb.from('ratings').select('match_id, player_id, min').in('match_id', ms.map(m => m.id)) : {}; // on failure: no sheets
+  for (const m of ms) {
+    m.sheet = new Map((data ?? []).filter(r => r.match_id === m.id).map(r => [r.player_id, r.min]));
+    if (playing(m)) m.minute = Math.round([...m.sheet.values()].reduce((sum, min) => sum + min, 0) / 10);
+  }
+  matches = fresh;
 }
 // Where a team's match of the day stands: over, being played (both with the score, plus the minute), or when it starts.
 function gameState(team, day) {
@@ -62,8 +67,17 @@ function gameState(team, day) {
   if (playing(m)) return `<span class="live">in corso${m.minute ? ` · ${m.minute}'` : ''}</span>${res}`;
   return new Date(m.starts_at).toLocaleString('it-IT', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
-// Points of a lineup player on a day: no rating once his team's game is over = not in the match sheet (NE).
-const pts = (r, day, none = 0) => r.points ?? (matches.some(m => m.day === day && m.status === 2 && [m.home_id, m.away_id].some(t => teamName.get(t) === r.team)) ? 'NE' : none);
+// Points of a lineup player on a day, plus a note when he isn't playing. The sheet lists the whole bench from the tip-off:
+// not in it = out of the game (NE), in it with 0 minutes = available but never on court.
+function outcome(r, day, none = '–') {
+  const { m } = matchup(r.team, day) ?? {};
+  const id = r.id ?? players.find(p => p.name === r.name && p.team === r.team)?.id; // day_lineup rows come without it
+  if (r.points == null) return m && (m.status === 2 || m.sheet?.size) && !m.sheet?.has(id) ? { val: 'NE', cls: 'out', note: 'non a referto' } : { val: none };
+  const min = matches.find(x => x.day === day && x.sheet?.has(id))?.sheet.get(id), live = m && playing(m);
+  if (min !== 0 || r.points || (live && !m.minute)) return { val: r.points }; // first minute: everyone is still at 0
+  return { val: r.points, cls: 'bench', note: live ? 'in panchina' : 'non entrato' };
+}
+const noteTag = o => o.note ? `<span class="note ${o.cls}">${o.note}</span>` : '';
 // shortcut: codes keyed by LBA team id (names change with sponsors); a new team falls back to its first 3 letters until added here
 const CODES = { 1750: 'VIR', 1751: 'MIL', 1752: 'TOR', 1753: 'VEN', 1760: 'REG', 1761: 'BCR', 1762: 'MAX', 1763: 'TNT', 1764: 'TVB',
   1765: 'CTU', 1766: 'VAR', 1767: 'TRI', 1768: 'SCA', 1769: 'VER', 1771: 'UDI', 1772: 'NAP' };
@@ -86,7 +100,10 @@ function showTab(name) {
   if (name === 'stats') loadStats().catch(err => { statsLoaded = false; $('#stats-msg').textContent = err.message; });
   if (name === 'profile') { resetPasswordForm(); $('#rename-msg').textContent = ''; loadProfile().catch(err => $('#rename-msg').textContent = err.message); }
 }
-document.querySelectorAll('nav button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+  showTab(b.dataset.tab);
+  if (b.dataset.tab === 'lineup' && isLocked(selectedDay())) loadLineup(); // fresh points; an open day would lose unsaved picks
+});
 
 // Ties share the position and the next one skips: 1, 1, 3. Rows come sorted by points.
 const rank = (rows, r) => rows.findIndex(x => x.points === r.points) + 1;
@@ -120,11 +137,8 @@ $('#day-table').addEventListener('toggle', async e => {
   if (!e.target.open || !ul || ul.childElementCount) return;
   try {
     const day = Number($('#standings-day').value);
-    // matches again: their status changes while the page stays open
-    const [rows, fresh] = await Promise.all([q(sb.rpc('day_lineup', { p_day: day, p_username: e.target.dataset.user })), loadMatches()]);
-    await addMinutes(fresh.filter(m => m.day === day && playing(m)));
-    matches = fresh;
-    ul.innerHTML = rows.length ? rows.map(r => `<li><span>${esc(r.name)}<small>${esc(r.team ?? '')}${r.cost != null ? ` · ${dan(Math.round(r.cost * 10))}` : ''}</small><small>${gameState(r.team, day)}</small></span><b>${pts(r, day, '–')}</b></li>`).join('')
+    const [rows] = await Promise.all([q(sb.rpc('day_lineup', { p_day: day, p_username: e.target.dataset.user })), refreshDay(day)]);
+    ul.innerHTML = rows.length ? rows.map(r => [r, outcome(r, day)]).map(([r, o]) => `<li><span>${esc(r.name)}<small>${esc(r.team ?? '')}${r.cost != null ? ` · ${dan(Math.round(r.cost * 10))}` : ''}</small><small>${gameState(r.team, day)}</small>${noteTag(o)}</span><b>${o.val}</b></li>`).join('')
       : '<li class="empty">Nessuna formazione</li>';
   } catch (err) { ul.innerHTML = `<li class="empty">${esc(err.message)}</li>`; }
 }, true);
@@ -281,7 +295,7 @@ async function loadProfile() {
   // position as in the standings tables (ties share it); 'Generale' first, then each league
   const boards = [{ name: 'Generale' }, ...leagues];
   const [history, ...tables] = await Promise.all([q(sb.rpc('my_history')),
-    ...boards.map(l => q(sb.rpc('standings', l.id ? { p_league: l.id } : {})))]);
+    ...boards.map(l => q(sb.rpc('standings', l.id ? { p_league: l.id } : {}))), refreshDay(lastPlayedDay())]);
   $('#my-ranks').innerHTML = boards.map((l, i) => {
     const row = tables[i].find(r => r.username === me.username);
     return `<li><span>${esc(l.name)}</span>${row ? `<small>su ${tables[i].length} · ${row.points} punti</small><b>${rank(tables[i], row)}ª</b>` : '<small>non ancora in classifica</small><b>—</b>'}</li>`;
@@ -290,7 +304,7 @@ async function loadProfile() {
   history.forEach(r => days.set(r.day, [...(days.get(r.day) ?? []), r]));
   $('#my-history').innerHTML = days.size ? [...days].map(([day, rows]) => `<li>
     <header><b>${day}ª giornata</b>${rows[0].from_day < day ? `<small>formazione della ${rows[0].from_day}ª</small>` : ''}<em>${rows.reduce((s, r) => s + Number(r.points ?? 0), 0)}</em></header>
-    <p>${rows.map(r => `<span>${esc(r.name)} <b>${pts(r, day)}</b></span>`).join('')}</p></li>`).join('')
+    <p>${rows.map(r => `<span>${esc(r.name)} <b>${outcome(r, day, 0).val}</b></span>`).join('')}</p></li>`).join('')
     : '<li class="empty">Nessuna giornata giocata finora.</li>';
 }
 
@@ -399,8 +413,8 @@ const canPick = p => { const c = counts(), s = slotOf(p); return !!s && picked.s
 async function loadLineup() {
   const day = selectedDay();
   if (!day) return;
-  const mine = await q(sb.rpc('my_lineup', { p_day: day.day }));
   const locked = isLocked(day);
+  const [mine] = await Promise.all([q(sb.rpc('my_lineup', { p_day: day.day })), locked && refreshDay(day.day)]);
   picked = new Set(mine.map(p => p.id));
   $('#picker').hidden = locked;
   $('#lineup-status').textContent = locked
@@ -426,8 +440,9 @@ function renderPicks(scored, added) {
   $('#picks').innerHTML = [0, 1, 2, 3, 4].map(i => {
     const p = list[i];
     if (!p) return `<li class="slot"><span class="pos">${i + 1}</span><small>Scegli un ${i < 2 ? 'piccolo' : i > 2 ? 'lungo' : 'piccolo o lungo'}</small></li>`;
-    return `<li class="slot filled${p.id === added ? ' pop' : ''}"><span class="pos">${i + 1}</span><b>${esc(p.name)} <small>${esc(roleOf(p))}</small></b><small>${esc(p.team)}</small><span class="next">${vs(p.team)}<span class="cost" title="Costo al momento della scelta">${dan(scored ? Math.round((p.cost ?? 0) * 10) : cost(p))}</span>${statsBtn(p)}</span>${scored
-      ? `<em>${pts(p, day)}</em>`
+    const o = scored ? outcome(p, day) : {};
+    return `<li class="slot filled${p.id === added ? ' pop' : ''}${o.cls ? ` ${o.cls}` : ''}"><span class="pos">${i + 1}</span><b>${esc(p.name)} <small>${esc(roleOf(p))}</small></b><small>${esc(p.team)}</small><span class="next">${vs(p.team)}<span class="cost" title="Costo al momento della scelta">${dan(scored ? Math.round((p.cost ?? 0) * 10) : cost(p))}</span>${statsBtn(p)}</span>${scored
+      ? `<em>${o.val}</em>${noteTag(o)}`
       : `<button class="remove" data-id="${p.id}" aria-label="Togli ${esc(p.name)}">×</button>`}</li>`;
   }).join('');
   $('#save').disabled = picked.size !== 5 || left() < 0;

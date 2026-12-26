@@ -485,6 +485,17 @@ button.ghost:not(.link):hover:not(:disabled) { background-color: transparent; ba
 .five b { font: 800 16px/1 var(--display); font-variant-numeric: tabular-nums; }
 .five .empty { color: var(--muted); font-size: 14px; }
 
+/* a lineup player who isn't playing: red = not in the match sheet, outlined = on the bench with 0 minutes */
+.note { display: inline-block; padding: 3px 6px; border: 1px solid currentColor; border-radius: var(--radius); font: 600 13px/1 var(--display); letter-spacing: .04em; text-transform: uppercase; }
+.note.out { background: #ff3b30; border-color: #ff3b30; color: #141414; }
+.slot .note { margin-top: 6px; }
+.slot.out { box-shadow: inset 0 0 0 2px #ff3b30; }
+.slot.out em { color: #ff3b30; }
+.slot.bench em { color: var(--on-ink-muted); }
+@media (max-width: 760px) {
+  .slot .note { grid-column: 2; margin-top: 4px; }
+}
+
 /* ---------- stats: player search + player card ---------- */
 .find { padding: 16px 20px; margin-bottom: 24px; }
 .found { list-style: none; margin: 8px 0 0; padding: 0; }
